@@ -1,11 +1,11 @@
-# 💬 Pulse Messenger — Flask + Supabase + Vercel
+# 💬 Pulse Messenger — Next.js + Flask + Supabase
 
 A professional, real-time messenger (like Messenger) built for cloud deployment:
 
 | Part | Tech | Deploy to |
 |------|------|-----------|
 | **Backend** | Flask + Flask-SocketIO + SQLAlchemy | **Render** |
-| **Frontend** | Static HTML / CSS / JS | **Vercel** |
+| **Frontend** | Next.js (App Router) | **Vercel** |
 | **Database** | PostgreSQL | **Supabase** |
 | **Media storage** | Photos / videos / files | **Supabase Storage** |
 
@@ -19,8 +19,10 @@ A professional, real-time messenger (like Messenger) built for cloud deployment:
 - 🧹 **Daily auto-clearing chats** — every chat resets to empty each new day
 
 ```
-New folder (2)/
-├── backend/          → Flask API (deploy to Render)
+Pulse Messenger/
+├── app/              → Next.js App Router frontend
+├── public/           → Existing chat client and PWA assets
+├── backend/          → Flask API + Socket.IO (deploy to Render)
 │   ├── app.py        → REST + Socket.IO
 │   ├── db.py         → SQLAlchemy models & queries
 │   ├── storage.py    → Supabase Storage (local fallback)
@@ -29,10 +31,8 @@ New folder (2)/
 │   ├── schema.sql    → (reference only — tables auto-create)
 │   ├── daily_clear.sql → daily auto-clear (pg_cron) reference
 │   └── test_e2e.py   → end-to-end test
-├── frontend/         → Static site (deploy to Vercel)
-│   ├── index.html · styles.css · app.js
-│   ├── config.js     → ⭐ set your backend URL here
-│   └── vercel.json
+├── frontend/         → Source HTML, CSS and client application
+├── package.json      → Next.js scripts and dependencies
 ├── render.yaml       → one-click Render blueprint
 └── _node-version/    → (the earlier all-in-one Node.js version, archived)
 ```
@@ -53,19 +53,15 @@ copy .env.example .env      # the defaults already work for local dev
 python app.py               # API at http://localhost:5000
 ```
 
-Then in another terminal serve the frontend (leave `frontend/config.js`
-`backendUrl: ""` for local — it will use `http://localhost:5000` automatically
-if you open the frontend from the same machine). The simplest way:
+Then in another terminal, run the Next.js frontend:
 
-```powershell
-cd frontend
-python -m http.server 5500
+```sh
+npm install
+NEXT_PUBLIC_BACKEND_URL=http://localhost:5000 npm run dev
 ```
 
-> ⚠️ Important: when running locally with the frontend on a **different port**
-> (5500) than the backend (5000), set `backendUrl: "http://localhost:5000"` in
-> `frontend/config.js` so the browser knows where the API is. Then open
-> <http://localhost:5500>.
+Open <http://localhost:3000>. Set `NEXT_PUBLIC_BACKEND_URL` to the deployed
+Flask service URL when using a remote backend.
 
 Run the automated test (with the backend running):
 ```powershell
@@ -133,14 +129,11 @@ Deploy. When it's live you'll get a URL like
 > 💤 Render's free tier sleeps after inactivity, so the **first** request after a
 > while may take ~30–50 seconds to wake up. That's normal.
 
-### 4️⃣ Vercel — the frontend
-1. Edit **`frontend/config.js`** and set your Render URL:
-   ```js
-   window.PULSE_CONFIG = { backendUrl: "https://pulse-messenger-api.onrender.com" };
-   ```
-   Commit & push this change.
-2. In Vercel → **Add New → Project** → import your repo → set
-   **Root Directory = `frontend`** → **Deploy**. (Framework preset: *Other*.)
+### 4️⃣ Vercel — the Next.js frontend
+1. In Vercel → **Add New → Project** → import your repo and keep the
+   **Root Directory** at the repository root. Vercel detects Next.js.
+2. Set `NEXT_PUBLIC_BACKEND_URL` to your Render/Railway backend URL in the
+   project's environment variables, then deploy.
 3. You'll get a URL like `https://pulse-messenger.vercel.app`.
 
 ### 5️⃣ Connect them (CORS)
@@ -196,4 +189,4 @@ Quick management (run in the Supabase SQL Editor):
 | `SUPABASE_BUCKET` | Storage bucket name | `media` |
 | `SOCKETIO_ASYNC_MODE` | Real-time engine | `threading` (use `eventlet` in prod) |
 
-Built with ❤️ using Flask, Socket.IO, SQLAlchemy, Supabase, Render & Vercel.
+Built with ❤️ using Next.js, Flask, Socket.IO, SQLAlchemy, Supabase, Render & Vercel.

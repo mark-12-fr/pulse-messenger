@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Tea 🍵</title>
+  <meta name="description" content="Tea — chat, share &amp; connect in real time." />
+
+  <!-- PWA / install -->
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Tea" />
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0a0a0f" media="(prefers-color-scheme: dark)" />
+
+  <!-- security: GitHub Pages can't send headers, so these page-level policies
+       live here as meta tags (the API adds the same headers server-side) -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.socket.io https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https: wss: ws:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Permissions-Policy" content="geolocation=(), camera=(self), microphone=(self), payment=(), usb=(), magnetometer=(), gyroscope=()" />
+
+  <!-- apply saved/system theme before first paint (no flash) -->
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('tea_theme');
+        if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+        // if a session exists, show the loading splash instead of flashing the login page
+        if (localStorage.getItem('pulse_token')) document.documentElement.classList.add('resume');
+      } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }
+    })();
+  </script>
+
+  <!-- ============================================================
+       MAINTENANCE MODE
+       While this is `true`, everyone who opens the app sees a
+       professional maintenance notice instead of the login screen.
+       👉 To bring the app back online, change `true` to `false` below
+          (or delete this whole <script> block) and redeploy.
+       ============================================================ -->
+  <script>
+    window.__MAINTENANCE__ = false;
+    if (window.__MAINTENANCE__) document.documentElement.classList.add('maintenance');
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=20260803a" />
+</head>
+<body>
+
+  <!-- Maintenance notice — shown full-screen only while __MAINTENANCE__ is true -->
+  <div class="maintenance-screen" id="maintenance-screen" role="alert" aria-live="polite">
+    <div class="maintenance-card">
+      <div class="maintenance-logo">🍵</div>
+      <h1>We&rsquo;ll be right back</h1>
+      <p class="maintenance-lead">Tea is temporarily offline for scheduled maintenance and improvements.</p>
+      <p class="maintenance-sub">Our team is hard at work making things better. Please check back next month. Thank you for your patience and support.</p>
+      <div class="maintenance-sign">&mdash; Markoyss</div>
+    </div>
+  </div>
+
+  <!-- Branded intro splash — animated tea cup on every open -->
+  <div id="splash" class="splash">
+    <div class="splash-glow"></div>
+    <div class="splash-cup">
+      <svg viewBox="0 0 72 72" width="82" height="82" fill="none" aria-hidden="true">
+        <path class="steam s1" d="M27 20c-5-5-5-11 0-16" />
+        <path class="steam s2" d="M36 18c-5-5-5-11 0-16" />
+        <path class="steam s3" d="M45 20c-5-5-5-11 0-16" />
+        <path class="s-body" d="M17 27h31a4 4 0 0 1 4 4v10a21 21 0 0 1-39 0V31a4 4 0 0 1 4-4Z" />
+        <path class="s-handle" d="M48 29h4a9 9 0 0 1 0 18h-4" />
+        <path class="s-saucer" d="M12 58h48M18 63h36" />
+      </svg>
+    </div>
+    <div class="splash-word" aria-label="Tea">
+      <span class="splash-letter" style="--d:.05s">T</span>
+      <span class="splash-letter" style="--d:.18s">e</span>
+      <span class="splash-letter" style="--d:.31s">a</span>
+    </div>
+    <div class="splash-note"></div>
+  </div>
+
+  <!-- ============================== AUTH SCREEN ============================== -->
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="auth-logo">🍵</div>
+        <h1>Tea</h1>
+      </div>
+
+      <div class="auth-tabs">
+        <button class="auth-tab active" data-mode="login">Log in</button>
+        <button class="auth-tab" data-mode="register">Sign up</button>
+      </div>
+
+      <form id="auth-form" class="auth-form" autocomplete="off">
+        <div class="field field-register">
+          <label>Display name</label>
+          <input type="text" id="f-displayname" maxlength="40" />
+        </div>
+        <div class="field">
+          <label>Username</label>
+          <input type="text" id="f-username" maxlength="20" />
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <div class="pw-wrap">
+            <input type="password" id="f-password" />
+            <button type="button" class="pw-toggle" id="pw-toggle" aria-label="Show password"></button>
+          </div>
+        </div>
+
+        <div id="auth-error" class="auth-error"></div>
+
+        <button type="submit" id="auth-submit" class="btn-primary btn-block">Log in</button>
+      </form>
+
+      <p class="auth-switch">
+        <span class="for-login">New here? <a href="#" data-switch="register">Create an account</a></span>
+        <span class="for-register">Already have an account? <a href="#" data-switch="login">Log in</a></span>
+      </p>
+    </div>
+  </div>
+
+  <!-- ============================== APP SCREEN ============================== -->
+  <div id="app-screen" class="app-screen hidden">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <header class="sidebar-head">
+        <div class="me">
+          <div class="avatar" id="me-avatar"></div>
+          <div class="me-info">
+            <div class="me-name" id="me-name"></div>
+            <div class="me-username" id="me-username"></div>
+          </div>
+        </div>
+        <div class="head-actions">
+          <button class="icon-btn" id="reels-btn" title="Reels" aria-label="Reels">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 8h18M9 3l2 5M15 3l2 5"/><path d="M10.5 11.5v5l4-2.5z" fill="currentColor"/></svg>
+          </button>
+          <button class="icon-btn" id="new-group-btn" title="New group" aria-label="New group">
+            <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-7 8a7 7 0 0 1 14 0v.5H5V20Zm14.5-9H21v2h-1.5v1.5H18V13h-1.5v-1.5H18V10h1.5v1Z"/></svg>
+          </button>
+          <button class="icon-btn" id="settings-btn" title="Settings" aria-label="Settings">
+            <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm7.43-2.53c.04-.32.07-.64.07-.97s-.03-.66-.07-.98l2.11-1.65a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.3 7.3 0 0 0-1.69-.98l-.38-2.65a.49.49 0 0 0-.49-.42h-4a.49.49 0 0 0-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1a.5.5 0 0 0-.61.22l-2 3.46a.5.5 0 0 0 .12.64l2.11 1.65c-.04.32-.07.65-.07.98s.03.65.07.97l-2.11 1.66a.5.5 0 0 0-.12.64l2 3.46c.14.24.42.32.61.22l2.49-1c.52.39 1.08.73 1.69.98l.38 2.65c.04.24.25.42.49.42h4c.24 0 .45-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.19.1.47.02.61-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.66Z"/></svg>
+          </button>
+          <button class="icon-btn" id="logout-btn" title="Log out" aria-label="Log out">
+            <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M16 17v-3H9v-4h7V7l5 5-5 5M14 2a2 2 0 0 1 2 2v2h-2V4H5v16h9v-2h2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9Z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z"/></svg>
+        <input type="text" id="search-input" placeholder="Search people to add…" />
+        <button class="search-clear hidden" id="search-clear" aria-label="Clear">✕</button>
+      </div>
+
+      <nav class="tabs">
+        <button class="tab active" data-tab="chats">Chats</button>
+        <button class="tab" data-tab="friends">Friends</button>
+        <button class="tab" data-tab="requests">Requests <span class="badge hidden" id="req-badge">0</span></button>
+      </nav>
+
+      <div class="list-scroll">
+        <div id="status-bar" class="status-bar hidden"></div>
+        <div id="search-results" class="panel hidden"></div>
+        <div id="tab-chats" class="panel">
+          <!-- Story tray (My Day) -->
+          <div class="story-tray" id="story-tray" aria-label="My Day stories">
+            <div class="story-tray-inner" id="story-tray-inner"></div>
+          </div>
+        </div>
+        <div id="tab-friends" class="panel hidden"></div>
+        <div id="tab-requests" class="panel hidden"></div>
+      </div>
+    </aside>
+
+    <!-- Chat area -->
+    <main class="chat" id="chat">
+      <!-- Empty state -->
+      <div class="chat-empty" id="chat-empty">
+        <div class="chat-empty-art">💬</div>
+        <h2>Your messages</h2>
+        <p>Select a friend to start a real-time conversation.</p>
+      </div>
+
+      <!-- Active conversation -->
+      <div class="chat-active hidden" id="chat-active">
+        <header class="chat-head">
+          <button class="icon-btn back-btn" id="back-btn" aria-label="Back">
+            <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+          </button>
+          <div class="avatar" id="peer-avatar"></div>
+          <div class="chat-peer">
+            <div class="chat-peer-name" id="peer-name"></div>
+            <div class="chat-peer-status" id="peer-status"></div>
+          </div>
+          <button class="icon-btn call-audio-btn" id="call-audio-btn" aria-label="Voice call">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92Z"/></svg>
+          </button>
+          <button class="icon-btn call-video-btn" id="call-video-btn" aria-label="Video call">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m23 7-7 5 7 5V7Z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+          </button>
+          <button class="icon-btn chat-search-btn" id="chat-search-btn" aria-label="Search messages">
+            <svg viewBox="0 0 24 24" width="21" height="21"><path fill="currentColor" d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z"/></svg>
+          </button>
+          <button class="icon-btn chat-more" id="chat-more-btn" aria-label="More options">
+            <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg>
+          </button>
+        </header>
+
+        <div class="pin-bar hidden" id="pin-bar"></div>
+
+        <div class="messages" id="messages"></div>
+
+        <div class="chat-pet hidden" id="chat-pet"></div>
+
+        <button class="scroll-bottom hidden" id="scroll-bottom" aria-label="Scroll to latest">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+          <span class="sb-count hidden" id="sb-count"></span>
+        </button>
+
+        <div class="typing-row" id="typing-row"><span class="typing-dots"><i></i><i></i><i></i></span> <span id="typing-text"></span></div>
+
+        <div id="reply-bar" class="reply-bar hidden">
+          <div class="reply-bar-main">
+            <div class="reply-bar-label" id="reply-bar-label"></div>
+            <div class="reply-bar-text" id="reply-bar-text"></div>
+          </div>
+          <button class="icon-btn" id="reply-cancel" aria-label="Cancel reply">✕</button>
+        </div>
+
+        <div class="mention-pop hidden" id="mention-pop"></div>
+
+        <div class="select-bar hidden" id="select-bar">
+          <button class="icon-btn" id="sel-cancel" aria-label="Cancel selection">✕</button>
+          <span class="sel-count" id="sel-count">0 selected</span>
+          <div class="sel-actions">
+            <button class="sel-act" id="sel-forward">Forward</button>
+            <button class="sel-act danger" id="sel-delete">Delete</button>
+          </div>
+        </div>
+
+        <div class="composer">
+          <input type="file" id="file-input" hidden multiple accept="image/*,video/*,.pdf,.doc,.docx,.txt,.zip" />
+          <input type="file" id="camera-input" hidden accept="image/*" capture="environment" />
+          <button class="icon-btn attach-btn" id="attach-btn" title="Attach photo / video / file" aria-label="Attach">
+            <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M16.5 6v11.5a4 4 0 0 1-8 0V5a2.5 2.5 0 0 1 5 0v10.5a1 1 0 0 1-2 0V6H10v9.5a2.5 2.5 0 0 0 5 0V5a4 4 0 0 0-8 0v12.5a5.5 5.5 0 0 0 11 0V6h-1.5Z"/></svg>
+          </button>
+          <div class="composer-input-wrap">
+            <div id="attach-preview" class="attach-preview hidden"></div>
+            <textarea id="message-input" rows="1" placeholder="Message…" maxlength="5000"></textarea>
+          </div>
+          <button class="send-btn" id="send-btn" title="Send" aria-label="Send" disabled>
+            <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3 10l13 2-13 2 .4 6.4Z"/></svg>
+          </button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Status / Story viewer -->
+  <div id="story-view" class="story-view hidden">
+    <div class="story-bars" id="story-bars"></div>
+    <div class="story-top">
+      <div class="story-who" id="story-who"></div>
+      <div class="story-top-actions">
+        <button class="story-del hidden" id="story-del" aria-label="Delete">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg>
+        </button>
+        <button class="story-close" id="story-close" aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div class="story-stage" id="story-stage"></div>
+    <button class="story-nav story-prev" id="story-prev" aria-label="Previous"></button>
+    <button class="story-nav story-next" id="story-next" aria-label="Next"></button>
+    <div class="story-react hidden" id="story-react">
+      <button data-react="❤️">❤️</button>
+      <button data-react="😂">😂</button>
+      <button data-react="😮">😮</button>
+      <button data-react="😢">😢</button>
+      <button data-react="👏">👏</button>
+      <button data-react="🔥">🔥</button>
+      <button class="story-reply" id="story-reply">Reply…</button>
+    </div>
+    <button class="story-viewers hidden" id="story-viewers" aria-label="Viewers">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+      <span id="story-viewers-n">0</span>
+    </button>
+  </div>
+  <input type="file" id="status-input" hidden accept="image/*,video/*" />
+
+  <!-- Reels (short videos) -->
+  <div id="reels-view" class="reels-view hidden">
+    <div class="reels-feed" id="reels-feed"></div>
+    <div class="reels-top">
+      <button class="reels-close" id="reels-close" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <div class="reels-tabs">
+        <button class="reels-tab on" data-feed="foryou">For You</button>
+        <button class="reels-tab" data-feed="following">Following</button>
+      </div>
+      <button class="reels-add" id="reels-add" aria-label="New reel">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+    <input type="file" id="reel-input" hidden accept="video/*" />
+  </div>
+
+  <!-- Lightbox for image/video preview -->
+  <div id="lightbox" class="lightbox hidden">
+    <button class="lightbox-close" id="lightbox-close" aria-label="Close">✕</button>
+    <button class="lightbox-dl" id="lightbox-download" aria-label="Save to device" title="Save">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+    </button>
+    <div class="lightbox-body" id="lightbox-body"></div>
+  </div>
+
+  <!-- Voice / video call -->
+  <div id="call-view" class="call-view hidden">
+    <video class="call-remote" id="call-remote" autoplay playsinline></video>
+    <div class="call-stage" id="call-stage">
+      <div class="call-avatar" id="call-avatar"></div>
+      <div class="call-name" id="call-name"></div>
+      <div class="call-status" id="call-status"></div>
+    </div>
+    <video class="call-local hidden" id="call-local" autoplay playsinline muted></video>
+    <div class="call-actions" id="call-actions"></div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div id="toasts" class="toasts"></div>
+
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script src="/config.js?v=20260803a"></script>
+  <script src="/app.js?v=20260803a"></script>
+</body>
+</html>

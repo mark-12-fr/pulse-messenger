@@ -1,0 +1,46 @@
+import Script from "next/script";
+import "../frontend/styles.css";
+
+export const metadata = {
+  title: "Tea",
+  description: "Tea - chat, share and connect in real time.",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/icon.svg",
+    apple: "/apple-touch-icon.png"
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Tea"
+  }
+};
+
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0a0f" }
+  ]
+};
+
+export default function RootLayout({ children }) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+      </head>
+      <body>
+        <Script id="theme-bootstrap" strategy="beforeInteractive">
+          {`(function(){try{var t=localStorage.getItem('tea_theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t);if(localStorage.getItem('pulse_token'))document.documentElement.classList.add('resume')}catch(e){document.documentElement.setAttribute('data-theme','dark')}})();`}
+        </Script>
+        {children}
+      </body>
+    </html>
+  );
+}
