@@ -5003,7 +5003,7 @@
     applyTheme._t = setTimeout(() => root.classList.remove('theme-anim'), 520);
     root.setAttribute('data-theme', t);
     const m = document.getElementById('theme-color-dyn');
-    if (m) m.setAttribute('content', t === 'light' ? '#ffffff' : '#0a0a0f');
+    if (m) m.setAttribute('content', t === 'light' ? '#edf1ea' : '#070d0a');
     try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
   }
   (function initTheme() {
@@ -5013,7 +5013,7 @@
     meta.id = 'theme-color-dyn';
     meta.name = 'theme-color';
     const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-    meta.setAttribute('content', cur === 'light' ? '#ffffff' : '#0a0a0f');
+    meta.setAttribute('content', cur === 'light' ? '#edf1ea' : '#070d0a');
     document.head.appendChild(meta);
 
     try {
@@ -5027,6 +5027,7 @@
   // SETTINGS · accent color · push notifications
   // ============================================================
   const ACCENTS = [
+    { id: 'jade', c1: '#12a37c', c2: '#0b7f8c' },
     { id: 'blue', c1: '#0a7cff', c2: '#6c46ff' },
     { id: 'violet', c1: '#7c3aed', c2: '#c026d3' },
     { id: 'ocean', c1: '#0ea5e9', c2: '#2563eb' },
@@ -5079,9 +5080,21 @@
     s.setProperty('--accent', a.c1);
     s.setProperty('--accent-2', a.c2);
     s.setProperty('--accent-grad', `linear-gradient(135deg, ${a.c1} 0%, ${a.c2} 100%)`);
-    try { localStorage.setItem('tea_accent', id); } catch (e) {}
+    try { localStorage.setItem('tea_accent', a.id); localStorage.setItem('tea_accent_v2', a.id); } catch (e) {}
   }
-  applyAccent(localStorage.getItem('tea_accent') || 'blue');
+  // The old default was auto-saved as "blue" for everyone, so migrate that
+  // once to the new jade default while keeping any deliberate choice intact.
+  function storedAccent() {
+    try {
+      const v2 = localStorage.getItem('tea_accent_v2');
+      if (v2) return v2;
+      const legacy = localStorage.getItem('tea_accent');
+      const next = legacy && legacy !== 'blue' ? legacy : 'jade';
+      localStorage.setItem('tea_accent_v2', next);
+      return next;
+    } catch (e) { return 'jade'; }
+  }
+  applyAccent(storedAccent());
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -5213,7 +5226,7 @@
 
   function openSettings() {
     const curTheme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-    const curAccent = localStorage.getItem('tea_accent') || 'blue';
+    const curAccent = (function () { try { return localStorage.getItem('tea_accent_v2') || 'jade'; } catch (e) { return 'jade'; } })();
     const FRAMES = ['', 'gold', 'cyan', 'pink', 'green', 'violet', 'fire', 'rainbow'];
     const MOODS = ['', '😀', '😎', '😍', '🥳', '😴', '😢', '🔥', '💯', '🎮', '❤️', '🍵', '✨', '😭'];
     const curFrame = (state.me && state.me.frame) || '';
@@ -5942,7 +5955,7 @@
   // STATUS / STORY (24h)
   // ============================================================
   const STORY_BGS = [
-    'linear-gradient(135deg,#0a7cff,#6c46ff)', 'linear-gradient(135deg,#ff5b73,#e4344f)',
+    'linear-gradient(135deg,#12a37c,#0b7f8c)', 'linear-gradient(135deg,#ff5b73,#e4344f)',
     'linear-gradient(135deg,#11998e,#38ef7d)', 'linear-gradient(135deg,#f7971e,#ffd200)',
     'linear-gradient(135deg,#c026d3,#7c3aed)', 'linear-gradient(135deg,#2c3e50,#4ca1af)',
   ];
