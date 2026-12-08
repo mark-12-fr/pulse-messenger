@@ -27,7 +27,8 @@ def api(path, method="GET", token=None, json=None, files=None):
     return r.status_code, data
 
 class Client:
-    EVENTS = ["message:new", "friend:request", "friend:accepted", "presence", "typing", "message:read"]
+    EVENTS = ["message:new", "friend:request", "friend:accepted", "presence", "typing", "message:read",
+              "call:incoming", "call:answered", "call:ended", "call:rejected", "call:canceled"]
     def __init__(self, token):
         self.sio = socketio.Client(reconnection=False)
         self.q = {ev: queue.Queue() for ev in self.EVENTS}
@@ -136,6 +137,35 @@ def main():
     cc = Client(carol["token"])
     block = cc.call("message:send", {"toUserId": bid, "body": "spam"})
     check("non-friend message blocked", bool(block and block.get("error")))
+
+    # 16. Calls: signalling relay + Instagram-style call log in the chat
+    ca.call("call:invite", {"toUserId": bid, "callId": "t1", "media": "video", "sdp": {"type": "offer", "sdp": "x"}})
+    inc = cb.wait("call:incoming")
+    check("bob receives incoming video call", inc["callId"] == "t1" and inc["media"] == "video")
+    cb.call("call:answer", {"toUserId": aid, "callId": "t1", "sdp": {"type": "answer", "sdp": "y"}})
+    check("alice receives call answer", ca.wait("call:answered")["callId"] == "t1")
+    time.sleep(2.2)
+    ca.call("call:end", {"toUserId": bid, "callId": "t1"})
+    check("bob receives call ended", cb.wait("call:ended")["callId"] == "t1")
+    log = cb.wait("message:new")["message"]["body"]
+    check("answered call logged with duration", log.startswith("📹 Video chat · ") and log.endswith("s") and "2s" in log)
+
+    ca.call("call:invite", {"toUserId": bid, "callId": "t2", "media": "audio", "sdp": {"type": "offer", "sdp": "x"}})
+    cb.wait("call:incoming")
+    ca.call("call:cancel", {"toUserId": bid, "callId": "t2"})
+    check("cancelled call logged as missed", cb.wait("message:new")["message"]["body"] == "📞 Missed voice call")
+
+    ca.call("call:invite", {"toUserId": bid, "callId": "t3", "media": "audio", "sdp": {"type": "offer", "sdp": "x"}})
+    cb.wait("call:incoming")
+    cb.call("call:reject", {"toUserId": aid, "callId": "t3"})
+    check("declined call logged", cb.wait("message:new")["message"]["body"] == "📞 Voice call declined")
+
+    # a forged end from a non-participant must not log anything
+    ca.call("call:invite", {"toUserId": bid, "callId": "t4", "media": "audio", "sdp": {"type": "offer", "sdp": "x"}})
+    cb.wait("call:incoming")
+    cc.call("call:end", {"toUserId": bid, "callId": "t4"})
+    ca.call("call:cancel", {"toUserId": bid, "callId": "t4"})
+    check("only participants can end a call", cb.wait("message:new")["message"]["body"] == "📞 Missed voice call")
 
     ca.close(); cb.close(); cc.close()
     print(f"\n=== Result: {passed} passed, {failed} failed ===\n")

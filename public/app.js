@@ -3966,8 +3966,8 @@
   // server-side later — via env vars — without shipping new frontend code).
   // Falls back silently to the built-in public relay above on any failure.
   let _iceLoaded = false;
-  function loadIceServers() {
-    if (_iceLoaded) return;
+  function loadIceServers(force) {
+    if (_iceLoaded && !force) return;
     _iceLoaded = true;
     api('/api/ice-servers').then((d) => {
       if (d && Array.isArray(d.iceServers) && d.iceServers.length) {
@@ -4091,7 +4091,7 @@
     pc.onconnectionstatechange = () => {
       if (!activeCall || activeCall.pc !== pc) return;
       const st = pc.connectionState;
-      if (st === 'connected') { clearTimeout(activeCall.dropTimer); onCallConnected(); }
+      if (st === 'connected') { clearTimeout(activeCall.dropTimer); clearTimeout(activeCall.giveUpTimer); onCallConnected(); }
       else if (st === 'failed') {
         clearTimeout(activeCall.dropTimer);
         activeCall.dropTimer = setTimeout(() => {
@@ -4108,8 +4108,16 @@
       else if (st === 'disconnected') {
         clearTimeout(activeCall.dropTimer);
         activeCall.dropTimer = setTimeout(() => {
+          // Long calls ride out network blips (wifi↔mobile switch, tunnel): try
+          // an ICE restart quickly, and only give up after a full minute.
+          if (activeCall && activeCall.pc && activeCall.pc.connectionState !== 'connected') {
+            try { pc.restartIce(); } catch (e) {}
+          }
+        }, 4000);
+        clearTimeout(activeCall.giveUpTimer);
+        activeCall.giveUpTimer = setTimeout(() => {
           if (activeCall && activeCall.pc && activeCall.pc.connectionState !== 'connected') hangUp('Connection lost', true);
-        }, 25000);
+        }, 60000);
       }
     };
     return pc;
@@ -4131,6 +4139,7 @@
     };
     openCallUI();
     startRingback();
+    loadIceServers(true);   // fresh TURN credentials for this call
     let local;
     try {
       local = await navigator.mediaDevices.getUserMedia({ audio: true, video: media === 'video' });
@@ -4266,8 +4275,14 @@
     playConnectTone();
     activeCall.status = 'connected';
     activeCall.secs = 0;
+    // Derive elapsed time from the wall clock (setInterval is throttled in
+    // background tabs, which made long calls drift).
+    activeCall.startedAt = Date.now();
     clearInterval(activeCall.timer);
-    activeCall.timer = setInterval(() => { if (activeCall) { activeCall.secs++; updateCallStatus(); } }, 1000);
+    activeCall.timer = setInterval(() => {
+      if (activeCall) { activeCall.secs = Math.floor((Date.now() - activeCall.startedAt) / 1000); updateCallStatus(); }
+    }, 1000);
+    acquireCallWakeLock();
     haptic();
     renderCallUI();
   }
@@ -4284,11 +4299,29 @@
     closeCallUI(reason);
   }
 
+  // Keep the screen awake so hours-long calls aren't cut by the device sleeping.
+  let _callWakeLock = null;
+  async function acquireCallWakeLock() {
+    try {
+      if (!activeCall || !navigator.wakeLock || _callWakeLock) return;
+      _callWakeLock = await navigator.wakeLock.request('screen');
+      _callWakeLock.addEventListener('release', () => { _callWakeLock = null; });
+    } catch (e) { _callWakeLock = null; }
+  }
+  function releaseCallWakeLock() {
+    try { if (_callWakeLock) _callWakeLock.release(); } catch (e) {}
+    _callWakeLock = null;
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && activeCall && activeCall.status === 'connected') acquireCallWakeLock();
+  });
+
   function endCallCleanup() {
     stopRinging();
+    releaseCallWakeLock();
     if (!activeCall) return;
     try { clearInterval(activeCall.timer); } catch (e) {}
-    try { clearTimeout(activeCall.dropTimer); } catch (e) {}
+    try { clearTimeout(activeCall.dropTimer); clearTimeout(activeCall.giveUpTimer); } catch (e) {}
     try { clearTimeout(activeCall.noAnswerTimer); } catch (e) {}
     try { if (activeCall.local) activeCall.local.getTracks().forEach((t) => t.stop()); } catch (e) {}
     try {
@@ -4338,8 +4371,10 @@
     el.textContent = t;
   }
   function fmtCallTime(s) {
-    const m = Math.floor(s / 60), ss = s % 60;
-    return (m < 10 ? '0' : '') + m + ':' + (ss < 10 ? '0' : '') + ss;
+    // No call-length limit: past an hour show h:mm:ss instead of 75:30.
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+    const two = (n) => (n < 10 ? '0' : '') + n;
+    return h ? h + ':' + two(m) + ':' + two(ss) : two(m) + ':' + two(ss);
   }
 
   function renderCallActions() {

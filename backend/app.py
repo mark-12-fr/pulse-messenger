@@ -1922,6 +1922,58 @@ _CALL_RELAY = {
 # When a callee opens the app after receiving a push, they can claim the offer.
 _pending_calls = {}
 
+# Live/ringing calls keyed by callId, so the server can write an Instagram-style
+# call log line into the chat ("Video chat · 1h 2m", "Missed voice call") with a
+# duration it measured itself. There is deliberately NO maximum call length.
+_calls = {}
+_CALLS_MAX_AGE = 48 * 3600  # only to drop entries orphaned by a crash/disconnect
+
+
+def fmt_call_duration(secs):
+    secs = max(0, int(secs))
+    h, rem = divmod(secs, 3600)
+    m, sec = divmod(rem, 60)
+    if h:
+        return f"{h}h {m}m {sec}s" if sec else f"{h}h {m}m"
+    if m:
+        return f"{m}m {sec}s" if sec else f"{m}m"
+    return f"{sec}s"
+
+
+def _call_log_text(media, outcome, secs=0):
+    video = media == "video"
+    if outcome == "ended":
+        return f"{'📹 Video chat' if video else '📞 Voice call'} · {fmt_call_duration(secs)}"
+    if outcome == "declined":
+        return f"{'📹' if video else '📞'} {'Video' if video else 'Voice'} call declined"
+    return f"{'📹' if video else '📞'} Missed {'video' if video else 'voice'} call"
+
+
+def _log_call(call, outcome):
+    """Post the call log message into the 1-to-1 conversation (never raises)."""
+    try:
+        caller, callee = call["caller"], call["callee"]
+        conv = db.get_or_create_conversation(caller, callee)
+        secs = (time.time() - call["answered"]) if call.get("answered") else 0
+        if outcome == "ended" and not call.get("answered"):
+            outcome = "missed"
+        body = _call_log_text(call["media"], outcome, secs)
+        msg = db.create_message(conv["id"], caller, body)
+        db.mark_read(conv["id"], caller, msg["id"])
+        sender = db.get_user_by_id(caller)
+        other = db.get_user_by_id(callee)
+        envelope = {"message": msg, "conversationId": conv["id"], "isGroup": False, "sender": sender,
+                    "participants": {str(caller): sender, str(callee): other} if other else {str(caller): sender}}
+        emit_conv(conv, "message:new", envelope)
+    except Exception as e:  # logging a call must never break signalling
+        print(f"[call] log failed: {e}")
+
+
+def _finish_call(call_id, outcome):
+    call = _calls.pop(call_id, None) if call_id else None
+    if call:
+        _log_call(call, outcome)
+
 
 def _make_call_handler(ev, out_ev):
     def handler(payload):
@@ -1946,6 +1998,12 @@ def _make_call_handler(ev, out_ev):
                 "sdp": payload.get("sdp"),
                 "ts": time.time(),
             }
+            now_ts = time.time()
+            for k in [k for k, v in _calls.items() if now_ts - v["ts"] > _CALLS_MAX_AGE]:
+                _calls.pop(k, None)
+            if payload.get("callId"):
+                _calls[str(payload["callId"])] = {"caller": uid, "callee": to_uid, "media": media,
+                                                  "ts": now_ts, "answered": None}
             emit_to_user(to_uid, out_ev, {**payload, "fromUserId": uid})
             online = is_online(to_uid)
             if not online:
@@ -1959,6 +2017,19 @@ def _make_call_handler(ev, out_ev):
                 }
                 socketio.start_background_task(push.send_to_user, to_uid, title, body, force=True, data=data)
             return {"ok": True, "awaitingPeer": not online}
+        cid = str(payload.get("callId") or "")
+        known = _calls.get(cid)
+        if known and uid in (known["caller"], known["callee"]):
+            if ev == "call:answer":
+                known["answered"] = time.time()
+            elif ev == "call:reject":
+                _finish_call(cid, "declined")
+            elif ev in ("call:cancel", "call:busy"):
+                _finish_call(cid, "missed")
+            elif ev == "call:end":
+                _finish_call(cid, "ended")
+        if ev == "call:answer":
+            _pending_calls.pop(uid, None)
         if ev == "call:cancel" or ev == "call:end":
             _pending_calls.pop(to_uid, None)
             _pending_calls.pop(uid, None)
