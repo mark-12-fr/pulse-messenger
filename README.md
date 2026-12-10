@@ -20,8 +20,10 @@ A professional, real-time messenger (like Messenger) built for cloud deployment:
 
 ```
 Pulse Messenger/
-├── app/              → Next.js App Router frontend
-├── public/           → Existing chat client and PWA assets
+├── app/              → Next.js App Router shell (TypeScript)
+├── src/client/       → Chat client + service worker (TypeScript sources)
+├── public/           → Static assets — app.js and sw.js are compiled from src/client/
+├── types/            → Shared ambient declarations for the Next.js app
 ├── backend/          → Flask API + Socket.IO (deploy to Render)
 │   ├── app.py        → REST + Socket.IO
 │   ├── db.py         → SQLAlchemy models & queries
@@ -31,11 +33,37 @@ Pulse Messenger/
 │   ├── schema.sql    → (reference only — tables auto-create)
 │   ├── daily_clear.sql → daily auto-clear (pg_cron) reference
 │   └── test_e2e.py   → end-to-end test
-├── frontend/         → Source HTML, CSS and client application
+├── frontend/         → Shared CSS + pre-Next legacy assets (client source lives in src/client/)
+├── tsconfig.json     → Strict config for the Next.js app
+├── tsconfig.client.json / tsconfig.sw.json → Client + service-worker builds
 ├── package.json      → Next.js scripts and dependencies
 ├── render.yaml       → one-click Render blueprint
 └── _node-version/    → (the earlier all-in-one Node.js version, archived)
 ```
+
+---
+
+## 🧱 TypeScript layout
+
+- `app/`, `next.config.ts`, `types/` — fully strict, checked by `npm run typecheck`.
+- `src/client/app.ts` + `src/client/sw.ts` — the browser client and service
+  worker. `npm run build:client` compiles them to `public/app.js` / `public/sw.js`
+  (the files the app actually serves). **Never edit `public/*.js` directly.**
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | compiles the client, then starts Next.js |
+| `npm run build:client` | compiles `src/client` → `public` |
+| `npm run watch:client` | rebuilds the client while you edit it |
+| `npm run typecheck` | strict check of the Next.js app |
+| `npm run typecheck:client` | checks the client + service worker |
+| `npm run build` | compiles the client, then builds Next.js |
+
+The Next.js layer is strict. The legacy 6,451-line client compiles with
+`strict: false` (see `tsconfig.client.json`) but already uses shared domain
+types (`PulseState`, `PulseUser`, `PulseMessage`, …) from
+`src/client/globals.d.ts`. Tighten the flags there as the remaining `any`
+boundaries are replaced.
 
 ---
 
