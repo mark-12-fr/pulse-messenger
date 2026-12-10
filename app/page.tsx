@@ -2,32 +2,36 @@
 
 import { useEffect, useRef } from "react";
 
-const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "https://pulse-messenger-production-e86b.up.railway.app";
+const backendUrl =
+  process.env.NEXT_PUBLIC_BACKEND_URL ||
+  "https://pulse-messenger-production-e86b.up.railway.app";
+
 const clientScripts = [
   "https://cdn.socket.io/4.7.5/socket.io.min.js",
   "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js",
   "/app.js"
 ];
 
-function loadScript(src) {
+function loadScript(src: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const script = document.createElement("script");
     script.src = src;
     script.async = false;
-    script.onload = resolve;
+    script.onload = () => resolve();
     script.onerror = () => reject(new Error(`Unable to load ${src}`));
     document.body.appendChild(script);
   });
 }
 
 export default function Home() {
-  const mountRef = useRef(null);
+  const mountRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
     const mount = mountRef.current;
 
-    async function boot() {
+    async function boot(): Promise<void> {
+      if (!mount) return;
       try {
         const response = await fetch("/legacy.html", { cache: "no-store" });
         if (!response.ok) throw new Error("Unable to load the chat interface.");
@@ -46,7 +50,10 @@ export default function Home() {
         }
       } catch (error) {
         if (!cancelled) {
-          mount.textContent = error.message || "Unable to start Tea.";
+          mount.textContent =
+            error instanceof Error && error.message
+              ? error.message
+              : "Unable to start Tea.";
           mount.setAttribute("role", "alert");
         }
       }

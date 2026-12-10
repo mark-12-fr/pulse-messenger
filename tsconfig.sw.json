@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "WebWorker"],
+    "module": "none",
+    "rootDir": "src/client",
+    "outDir": "public",
+    "strict": true,
+    "noEmitOnError": false,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "removeComments": false,
+    "sourceMap": false,
+    "newLine": "lf"
+  },
+  "include": ["src/client/sw.ts", "src/client/sw-globals.d.ts"]
+}

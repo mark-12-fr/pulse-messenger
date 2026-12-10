@@ -1,7 +1,9 @@
+import type { Metadata, Viewport } from "next";
+import type { ReactNode } from "react";
 import Script from "next/script";
 import "../frontend/styles.css";
 
-export const metadata = {
+export const metadata: Metadata = {
   title: "Tea",
   description: "Tea - chat, share and connect in real time.",
   manifest: "/manifest.webmanifest",
@@ -16,7 +18,7 @@ export const metadata = {
   }
 };
 
-export const viewport = {
+export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -27,7 +29,7 @@ export const viewport = {
   ]
 };
 
-export default function RootLayout({ children }) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
