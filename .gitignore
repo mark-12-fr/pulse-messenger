@@ -23,6 +23,7 @@ _node-version/uploads/
 # ---- Misc ----
 .env
 *.log
+*.tsbuildinfo
 .DS_Store
 .vercel/
 .claude/settings.local.json
